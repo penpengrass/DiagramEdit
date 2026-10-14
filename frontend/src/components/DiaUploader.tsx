@@ -5,20 +5,31 @@ import { parseOud as parseSharedOud } from '@shared/parsers/oudParser';
 interface DiaUploaderProps {
     onOudDataLoaded: (data: any) => void;
     onCsvDataLoaded: (rows: any) => void;
+    onOriginalFileLoaded: (file: OriginalOudFile | null) => void;
+}
+
+export interface OriginalOudFile {
+    fileName: string;
+    content: string;
+    sourceFile: File;
 }
 
 // バックエンド使用フラグ（trueでバックエンド、falseでフロント側実装を使用）
 const USE_BACKEND = false;
 
-const DiaUploader: React.FC<DiaUploaderProps> = ({ onOudDataLoaded, onCsvDataLoaded }) => {
+const DiaUploader: React.FC<DiaUploaderProps> = ({ onOudDataLoaded, onCsvDataLoaded, onOriginalFileLoaded }) => {
     //2つの機能両方ができる
     const handleOudFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        onOriginalFileLoaded(null);
 
         const reader = new FileReader();
         reader.onload = async (event) => {
             const content = event.target?.result as string;
+            const originalFile = file.name.toLowerCase().endsWith(".oud2")
+                ? { fileName: file.name, content, sourceFile: file }
+                : null;
 
             if (USE_BACKEND) {
                 // バックエンド側のAPIを使用
@@ -39,6 +50,7 @@ const DiaUploader: React.FC<DiaUploaderProps> = ({ onOudDataLoaded, onCsvDataLoa
                     }
 
                     const parsedData = await response.json();
+                    onOriginalFileLoaded(originalFile);
                     onCsvDataLoaded(parsedData.rows);
                     onOudDataLoaded(parsedData);
                     console.log('OUD file parsed by backend:', parsedData);
@@ -51,11 +63,12 @@ const DiaUploader: React.FC<DiaUploaderProps> = ({ onOudDataLoaded, onCsvDataLoa
                 //const parsedData = parseOud(content, file);
                 // 共有パーサーを使用。ローカルのparseOudは比較用に残す。
                 const parsedData = parseSharedOud(content, file.name);
+                onOriginalFileLoaded(originalFile);
                 onCsvDataLoaded(parsedData.rows);
                 onOudDataLoaded(parsedData);
             }
         };
-        reader.readAsText(file, "shift-jis");
+        reader.readAsText(file, file.name.toLowerCase().endsWith(".oud2") ? "utf-8" : "shift-jis");
     };
     //路線外発着や入出区の処理をまとめて行いたい、実装途中
     /*const addOuterData = (line_word: string) => {

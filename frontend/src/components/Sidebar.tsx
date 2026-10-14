@@ -38,6 +38,7 @@ const SideBar: React.FC<Props> = ({ onSelect }) => {
         <button onClick={() => onSelect('F')}>表サンプル</button>
         <button onClick={() => onSelect('H')}>ダイヤグラム</button>
         <button onClick={() => onSelect('N')}>走行位置</button>
+        <button onClick={() => onSelect('O')}>ファイル編集</button>
         <button onClick={() => onSelect('G')}>駅時刻表</button>
         <button onClick={() => onSelect('I')}>データベース化</button>
         <button onClick={() => onSelect('J')}>駅データベース</button>

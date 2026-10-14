@@ -5,7 +5,7 @@ import DiaTable from "./components/DiaTable.tsx";
 //import  from "./DiaTable.tsx"
 import "./styles/App.css";
 import CsvUploader from "./components/CsvUploader.tsx";
-import DiaUploader from "./components/DiaUploader.tsx";
+import DiaUploader, { type OriginalOudFile } from "./components/DiaUploader.tsx";
 import StationShow from "./components/StationShow.tsx";
 import TypeShow from "./components/TypeShow.tsx";
 import TrainData from "./components/TrainData.tsx";
@@ -17,8 +17,9 @@ import { TrainTypeList } from "./components/TrainTypeListByDB.tsx";
 import { TimeTableByDB } from "./components/TimeTableByDB.tsx"
 import { StationTimeTableByDB } from "./components/StationTimeTableByDB.tsx"
 import RunningPositionFromFile from "./components/RunningPositionFromFile.tsx";
+import { FileEdit } from "./components/FileEdit.tsx";
 //import { Diagrams } from "./constants/Traindatamap";
-export type ComponentKey = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'| 'I' | 'J' | 'K' | 'L' | 'M' | 'N';
+export type ComponentKey = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O';
 import StationTimeTable from "./components/StationTimeTable.tsx";
 //import { Diagrams } from "./constants/Traindatamap";
 
@@ -44,6 +45,7 @@ const App: React.FC = () => {
   const [KudariDataA, setKudariTrainData] = useState<any>([]);
   const [NoboriDataA, setNoboriTrainData] = useState<any>([]);
   const [Diagram, setDiagram] = useState<any>([]);
+  const [originalOudFile, setOriginalOudFile] = useState<OriginalOudFile | null>(null);
   //<DiaTable data={DiaData} />
   //<StationShow stationsA={stationsA} />
   //<DiaTable data={DiaData} rows={csvData} />
@@ -65,7 +67,8 @@ const App: React.FC = () => {
               setNoboriTrainData(data.NoboriData);
               setDiagram(data.Diagrams);
             }}
-              onCsvDataLoaded={setCsvData} />
+              onCsvDataLoaded={setCsvData}
+              onOriginalFileLoaded={setOriginalOudFile} />
           </div>
           <div className="mainComponent">
             {/* selected に応じて表示を切り替える(条件付きレンダリングを使用している) */}
@@ -89,6 +92,14 @@ const App: React.FC = () => {
               trainTypes={TrainTypeA}
               diagrams={Diagram}
             />}
+            {selected === 'O' && (
+              <FileEdit
+                originalFile={originalOudFile}
+                stations={stations}
+                kudariTrains={KudariDataA}
+                noboriTrains={NoboriDataA}
+              />
+            )}
           </div >
         </div >
       </div >
