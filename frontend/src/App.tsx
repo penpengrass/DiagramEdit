@@ -98,6 +98,7 @@ const App: React.FC = () => {
                 stations={stations}
                 kudariTrains={KudariDataA}
                 noboriTrains={NoboriDataA}
+                diagrams={Diagram}
               />
             )}
           </div >

@@ -1,0 +1,86 @@
+.file-edit-sort-settings {
+  max-width: 720px;
+  margin: 24px 0;
+  padding: 16px;
+  border: 1px solid #777;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.file-edit-sort-settings h2 {
+  margin-top: 0;
+  font-size: 1.25rem;
+}
+
+.file-edit-sort-download {
+  max-width: 720px;
+  margin: 24px 0;
+  padding: 16px;
+  border: 1px solid #777;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.file-edit-sort-download h2 {
+  margin-top: 0;
+  font-size: 1.25rem;
+}
+
+.file-edit-sort-download button {
+  width: auto;
+}
+
+.file-edit-sort-panel {
+  margin-top: 16px;
+}
+
+.file-edit-sort-scope,
+.file-edit-sort-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.file-edit-sort-scope label,
+.file-edit-sort-add label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-edit-sort-settings select {
+  min-width: 180px;
+  padding: 8px;
+}
+
+.file-edit-reference-list {
+  max-width: 560px;
+  padding-left: 32px;
+}
+
+.file-edit-reference-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.file-edit-reference-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.file-edit-sort-settings button {
+  width: auto;
+}
+
+@media (max-width: 600px) {
+  .file-edit-reference-list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
