@@ -17,7 +17,7 @@ export interface TrainSortResult {
 }
 
 export type TrainPairComparison =
-  | { outcome: "before" | "after"; stationId: number; field: "arrival" | "departure" }
+  | { outcome: "before" | "after"; stationId: number; field: "arrival" | "departure" | "arrivalDeparture" }
   | { outcome: "same" | "incomparable" };
 
 const getScopeKey = (diagramId: number, direction: TrainSortDirection): string =>
@@ -89,11 +89,54 @@ export const compareTrainsAtReferenceStations = (
 
     const leftStop = String(leftEntry.stop);
     const rightStop = String(rightEntry.stop);
-    if (leftStop === "0" || rightStop === "0" || leftStop === "2" || rightStop === "2") continue;
+    if (leftStop === "0" || rightStop === "0") continue;
+
+    // 基準駅の優先順位を先に評価する。より優先度の高い駅に停車する列車は、
+    // そこでの時刻比較を終えてから、後順位駅の通過判定へ進む。
+    const leftPasses = leftStop === "2";
+    const rightPasses = rightStop === "2";
+    let comparedAtThisStation = false;
+
+    const leftArrivalAtStation = toMinutes(leftEntry.arrive);
+    const rightArrivalAtStation = toMinutes(rightEntry.arrive);
+    const leftDepartureAtStation = toMinutes(leftEntry.departure);
+    const rightDepartureAtStation = toMinutes(rightEntry.departure);
+    const leftStartsAtStation = timeIndex === leftTerminals.first && timeIndex !== leftTerminals.last;
+    const leftEndsAtStation = timeIndex === leftTerminals.last && timeIndex !== leftTerminals.first;
+    const rightStartsAtStation = timeIndex === rightTerminals.first && timeIndex !== rightTerminals.last;
+    const rightEndsAtStation = timeIndex === rightTerminals.last && timeIndex !== rightTerminals.first;
+
+    // One train terminates here and the other starts here: compare arrival with departure.
+    if (leftEndsAtStation && rightStartsAtStation &&
+        leftArrivalAtStation !== undefined && rightDepartureAtStation !== undefined) {
+      comparedAtThisStation = true;
+      comparedAtLeastOneTime = true;
+      const order = compareMinutes(leftArrivalAtStation, rightDepartureAtStation);
+      if (order !== 0) {
+        return {
+          outcome: order < 0 ? "before" : "after",
+          stationId,
+          field: "arrivalDeparture",
+        };
+      }
+    } else if (rightEndsAtStation && leftStartsAtStation &&
+        rightArrivalAtStation !== undefined && leftDepartureAtStation !== undefined) {
+      comparedAtThisStation = true;
+      comparedAtLeastOneTime = true;
+      const order = compareMinutes(leftDepartureAtStation, rightArrivalAtStation);
+      if (order !== 0) {
+        return {
+          outcome: order < 0 ? "before" : "after",
+          stationId,
+          field: "arrivalDeparture",
+        };
+      }
+    }
 
     const leftArrival = getComparableArrival(left, timeIndex, leftTerminals);
     const rightArrival = getComparableArrival(right, timeIndex, rightTerminals);
     if (leftArrival !== undefined && rightArrival !== undefined) {
+      comparedAtThisStation = true;
       comparedAtLeastOneTime = true;
       const arrivalOrder = compareMinutes(leftArrival, rightArrival);
       if (arrivalOrder !== 0) {
@@ -108,6 +151,7 @@ export const compareTrainsAtReferenceStations = (
     const leftDeparture = toMinutes(leftEntry.departure);
     const rightDeparture = toMinutes(rightEntry.departure);
     if (leftDeparture !== undefined && rightDeparture !== undefined) {
+      comparedAtThisStation = true;
       comparedAtLeastOneTime = true;
       const departureOrder = compareMinutes(leftDeparture, rightDeparture);
       if (departureOrder !== 0) {
@@ -118,20 +162,29 @@ export const compareTrainsAtReferenceStations = (
         };
       }
     }
+
+    // 通過列車側の比較時刻がない場合、停車・通過の区別だけでは順序を決めず次駅へ進む。
+    if (leftPasses !== rightPasses) {
+      if (!comparedAtThisStation) continue;
+      return {
+        outcome: leftPasses ? "after" : "before",
+        stationId,
+        field: "arrival",
+      };
+    }
   }
 
   return { outcome: comparedAtLeastOneTime ? "same" : "incomparable" };
 };
 
-const hasComparisonCycle = (
+const buildComparisonMatrix = (
   trains: TrainData[],
   stations: Station[],
   direction: TrainSortDirection,
   referenceStationIds: number[],
-): boolean => {
-  const outgoing = trains.map(() => [] as number[]);
-  const indegree = trains.map(() => 0);
-
+): number[][] => {
+  const matrix = trains.map(() => trains.map(() => 0));
+  const directComparisons: TrainPairComparison[][] = trains.map(() => trains.map(() => ({ outcome: "incomparable" })));
   for (let leftIndex = 0; leftIndex < trains.length; leftIndex++) {
     for (let rightIndex = leftIndex + 1; rightIndex < trains.length; rightIndex++) {
       const comparison = compareTrainsAtReferenceStations(
@@ -141,25 +194,202 @@ const hasComparisonCycle = (
         direction,
         referenceStationIds,
       );
-      if (comparison.outcome !== "before" && comparison.outcome !== "after") continue;
-      const from = comparison.outcome === "before" ? leftIndex : rightIndex;
-      const to = comparison.outcome === "before" ? rightIndex : leftIndex;
-      outgoing[from]!.push(to);
-      indegree[to] = indegree[to]! + 1;
+      directComparisons[leftIndex]![rightIndex] = comparison;
+      directComparisons[rightIndex]![leftIndex] = comparison.outcome === "before"
+        ? { outcome: "after", stationId: comparison.stationId, field: comparison.field }
+        : comparison.outcome === "after"
+          ? { outcome: "before", stationId: comparison.stationId, field: comparison.field }
+          : comparison;
+      const order = comparison.outcome === "before" ? -1 : comparison.outcome === "after" ? 1 : 0;
+      matrix[leftIndex]![rightIndex] = order;
+      matrix[rightIndex]![leftIndex] = -order;
     }
   }
 
-  const ready = indegree.flatMap((count, index) => count === 0 ? [index] : []);
-  let visited = 0;
-  while (ready.length > 0) {
-    const current = ready.shift()!;
-    visited++;
-    for (const next of outgoing[current]!) {
-      indegree[next] = indegree[next]! - 1;
-      if (indegree[next] === 0) ready.push(next);
+  const beforeNeighbors = trains.map(() => new Set<number>());
+  const afterNeighbors = trains.map(() => new Set<number>());
+  for (let leftIndex = 0; leftIndex < trains.length; leftIndex++) {
+    for (let rightIndex = 0; rightIndex < trains.length; rightIndex++) {
+      const order = matrix[leftIndex]![rightIndex]!;
+      if (order < 0) beforeNeighbors[leftIndex]!.add(rightIndex);
+      if (order > 0) afterNeighbors[leftIndex]!.add(rightIndex);
     }
   }
-  return visited !== trains.length;
+
+  // For pairs without a direct comparison, infer their order through one train that
+  // has direct, consistent comparisons with both. Prefer evidence closest to origin.
+  for (let leftIndex = 0; leftIndex < trains.length; leftIndex++) {
+    for (let rightIndex = leftIndex + 1; rightIndex < trains.length; rightIndex++) {
+      if (directComparisons[leftIndex]![rightIndex]!.outcome !== "incomparable") continue;
+
+      const candidates: Array<{ order: -1 | 1; originPosition: number }> = [];
+      const addBridgeCandidate = (bridgeIndex: number, order: -1 | 1): void => {
+        const leftToBridge = directComparisons[leftIndex]![bridgeIndex]!;
+        const bridgeToRight = directComparisons[bridgeIndex]![rightIndex]!;
+        if ((leftToBridge.outcome !== "before" && leftToBridge.outcome !== "after") ||
+            (bridgeToRight.outcome !== "before" && bridgeToRight.outcome !== "after")) return;
+
+        const leftToBridgeOrder = leftToBridge.outcome === "before" ? -1 : 1;
+        const bridgeToRightOrder = bridgeToRight.outcome === "before" ? -1 : 1;
+        if (leftToBridgeOrder !== order || bridgeToRightOrder !== order) return;
+        if (leftToBridge.stationId === undefined || bridgeToRight.stationId === undefined) return;
+
+        const firstConnectionPosition = getStationTimeIndex(
+          leftToBridge.stationId,
+          stations.length,
+          direction === "Nobori",
+        );
+        const secondConnectionPosition = getStationTimeIndex(
+          bridgeToRight.stationId,
+          stations.length,
+          direction === "Nobori",
+        );
+        candidates.push({
+          order,
+          originPosition: Math.min(firstConnectionPosition, secondConnectionPosition),
+        });
+      };
+
+      for (const bridgeIndex of beforeNeighbors[leftIndex]!) {
+        if (afterNeighbors[rightIndex]!.has(bridgeIndex)) addBridgeCandidate(bridgeIndex, -1);
+      }
+      for (const bridgeIndex of beforeNeighbors[rightIndex]!) {
+        if (afterNeighbors[leftIndex]!.has(bridgeIndex)) addBridgeCandidate(bridgeIndex, 1);
+      }
+
+      if (candidates.length === 0) continue;
+      const nearestOriginPosition = Math.min(...candidates.map(({ originPosition }) => originPosition));
+      const nearestCandidates = candidates.filter(({ originPosition }) => originPosition === nearestOriginPosition);
+      const inferredOrders = new Set(nearestCandidates.map(({ order }) => order));
+      if (inferredOrders.size !== 1) continue;
+
+      const inferredOrder = nearestCandidates[0]!.order;
+      matrix[leftIndex]![rightIndex] = inferredOrder;
+      matrix[rightIndex]![leftIndex] = -inferredOrder;
+    }
+  }
+
+  return matrix;
+};
+
+const findComparisonCycleIndexes = (matrix: number[][]): number[] => {
+  const outgoing = matrix.map(() => [] as number[]);
+  const incoming = matrix.map(() => [] as number[]);
+  for (let leftIndex = 0; leftIndex < matrix.length; leftIndex++) {
+    for (let rightIndex = leftIndex + 1; rightIndex < matrix.length; rightIndex++) {
+      const order = matrix[leftIndex]![rightIndex]!;
+      if (order === 0) continue;
+      const from = order < 0 ? leftIndex : rightIndex;
+      const to = order < 0 ? rightIndex : leftIndex;
+      outgoing[from]!.push(to);
+      incoming[to]!.push(from);
+    }
+  }
+
+  // Kosaraju法で強連結成分を求め、循環に含まれる列車だけを返す。
+  const visited = matrix.map(() => false);
+  const finishOrder: number[] = [];
+  for (let start = 0; start < matrix.length; start++) {
+    if (visited[start]) continue;
+    visited[start] = true;
+    const stack = [{ node: start, nextIndex: 0 }];
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]!;
+      const next = outgoing[frame.node]![frame.nextIndex];
+      if (next === undefined) {
+        finishOrder.push(frame.node);
+        stack.pop();
+        continue;
+      }
+      frame.nextIndex++;
+      if (!visited[next]) {
+        visited[next] = true;
+        stack.push({ node: next, nextIndex: 0 });
+      }
+    }
+  }
+
+  const assigned = matrix.map(() => false);
+  const cycleIndexes: number[] = [];
+  for (let index = finishOrder.length - 1; index >= 0; index--) {
+    const start = finishOrder[index]!;
+    if (assigned[start]) continue;
+    const component: number[] = [];
+    const stack = [start];
+    assigned[start] = true;
+    while (stack.length > 0) {
+      const node = stack.pop()!;
+      component.push(node);
+      for (const previous of incoming[node]!) {
+        if (assigned[previous]) continue;
+        assigned[previous] = true;
+        stack.push(previous);
+      }
+    }
+    if (component.length > 1) cycleIndexes.push(...component);
+  }
+  return cycleIndexes.sort((left, right) => left - right);
+};
+
+interface InsertionSortAttempt {
+  trains: TrainData[];
+  conflictTrainIndexes: number[];
+}
+
+const tryInsertionSort = (
+  trains: TrainData[],
+  comparisonMatrix: number[][],
+  trainIndexes: number[] = trains.map((_, index) => index),
+): InsertionSortAttempt => {
+  const sortedIndexes: number[] = [];
+  const conflictTrainIndexes = new Set<number>();
+
+  for (const trainIndex of trainIndexes) {
+    let selectedPosition = sortedIndexes.length;
+    let selectedViolationCount = Number.POSITIVE_INFINITY;
+    let selectedInversionCount = Number.POSITIVE_INFINITY;
+    let selectedViolationSources: number[] = [];
+
+    for (let position = 0; position <= sortedIndexes.length; position++) {
+      let violationCount = 0;
+      let inversionCount = 0;
+      const violationSources: number[] = [];
+
+      sortedIndexes.forEach((existingIndex, existingPosition) => {
+        const order = comparisonMatrix[trainIndex]![existingIndex]!;
+        const isBeforeExisting = position <= existingPosition;
+        if ((order < 0 && !isBeforeExisting) || (order > 0 && isBeforeExisting)) {
+          violationCount++;
+          violationSources.push(existingIndex);
+        }
+
+        const shouldBeBeforeExisting = trainIndex < existingIndex;
+        if (isBeforeExisting !== shouldBeBeforeExisting) inversionCount++;
+      });
+
+      const isBetter = violationCount < selectedViolationCount ||
+        (violationCount === selectedViolationCount && inversionCount < selectedInversionCount) ||
+        (violationCount === selectedViolationCount && inversionCount === selectedInversionCount &&
+          position > selectedPosition);
+      if (isBetter) {
+        selectedPosition = position;
+        selectedViolationCount = violationCount;
+        selectedInversionCount = inversionCount;
+        selectedViolationSources = violationSources;
+      }
+    }
+
+    if (selectedViolationCount > 0) {
+      conflictTrainIndexes.add(trainIndex);
+      selectedViolationSources.forEach((sourceIndex) => conflictTrainIndexes.add(sourceIndex));
+    }
+    sortedIndexes.splice(selectedPosition, 0, trainIndex);
+  }
+
+  return {
+    trains: sortedIndexes.map((index) => trains[index]!),
+    conflictTrainIndexes: [...conflictTrainIndexes].sort((left, right) => left - right),
+  };
 };
 
 const sortEligibleTrains = (
@@ -167,42 +397,25 @@ const sortEligibleTrains = (
   stations: Station[],
   direction: TrainSortDirection,
   referenceStationIds: number[],
-): { trains: TrainData[]; cycleFallback: boolean; insertionFallback: boolean } => {
+): {
+  trains: TrainData[];
+  cycleFallback: boolean;
+  insertionFallback: boolean;
+  conflictTrainIndexes: number[];
+} => {
   if (trains.length < 2) {
-    return { trains: [...trains], cycleFallback: false, insertionFallback: false };
+    return { trains: [...trains], cycleFallback: false, insertionFallback: false, conflictTrainIndexes: [] };
   }
-  if (hasComparisonCycle(trains, stations, direction, referenceStationIds)) {
-    return { trains: [...trains], cycleFallback: true, insertionFallback: false };
-  }
-
-  const sorted: TrainData[] = [];
-  for (const train of trains) {
-    let minimumInsertAt = 0;
-    let maximumInsertAt = sorted.length;
-    for (let index = 0; index < sorted.length; index++) {
-      const comparison = compareTrainsAtReferenceStations(
-        train,
-        sorted[index]!,
-        stations,
-        direction,
-        referenceStationIds,
-      );
-      if (comparison.outcome === "before") maximumInsertAt = Math.min(maximumInsertAt, index);
-      if (comparison.outcome === "after") minimumInsertAt = Math.max(minimumInsertAt, index + 1);
-      // 既に挿入済みの列車は元順で先行するため、同順位・比較不能なら後ろに置く。
-      if (comparison.outcome === "same" || comparison.outcome === "incomparable") {
-        minimumInsertAt = Math.max(minimumInsertAt, index + 1);
-      }
-    }
-
-    if (minimumInsertAt > maximumInsertAt) {
-      // 全比較条件を満たす位置がない場合、このグループは元順に戻す。
-      return { trains: [...trains], cycleFallback: false, insertionFallback: true };
-    }
-    // 元順を保つため、条件を満たす中で最も後ろの位置を選ぶ。
-    sorted.splice(maximumInsertAt, 0, train);
-  }
-  return { trains: sorted, cycleFallback: false, insertionFallback: false };
+  const comparisonMatrix = buildComparisonMatrix(trains, stations, direction, referenceStationIds);
+  const cycleTrainIndexes = findComparisonCycleIndexes(comparisonMatrix);
+  const attempt = tryInsertionSort(trains, comparisonMatrix);
+  return {
+    trains: attempt.trains,
+    cycleFallback: cycleTrainIndexes.length > 0,
+    insertionFallback: attempt.conflictTrainIndexes.length > 0,
+    conflictTrainIndexes: [...new Set([...cycleTrainIndexes, ...attempt.conflictTrainIndexes])]
+      .sort((left, right) => left - right),
+  };
 };
 
 const sortDirection = (
@@ -254,6 +467,60 @@ const sortDirection = (
     const sortedEligible = sortEligibleTrains(eligible, stations, direction, referenceStationIds);
     if (sortedEligible.cycleFallback) cycleFallbackGroupCount++;
     if (sortedEligible.insertionFallback) insertionFallbackGroupCount++;
+    if (sortedEligible.cycleFallback || sortedEligible.insertionFallback) {
+      const conflictTrains = sortedEligible.conflictTrainIndexes.map((index) => {
+        const train = eligible[index]!;
+        return {
+          DiaLine: train.DiaLine,
+          direction,
+          id: train.id,
+          trainNumber: train.number,
+          originalIndex: diagramTrains.indexOf(train),
+        };
+      });
+
+      let singleRemovalResolutionCandidates: Array<{
+        DiaLine: number;
+        direction: TrainSortDirection;
+        id: TrainData["id"];
+        trainNumber: TrainData["number"];
+        originalIndex: number;
+      }> = [];
+      if (sortedEligible.insertionFallback) {
+        const comparisonMatrix = buildComparisonMatrix(eligible, stations, direction, referenceStationIds);
+        singleRemovalResolutionCandidates = eligible.flatMap((candidate, candidateIndex) => {
+          const remainingIndexes = eligible
+            .map((_, index) => index)
+            .filter((index) => index !== candidateIndex);
+          const trial = tryInsertionSort(eligible, comparisonMatrix, remainingIndexes);
+          const reducedComparisonMatrix = remainingIndexes.map((leftIndex) =>
+            remainingIndexes.map((rightIndex) => comparisonMatrix[leftIndex]![rightIndex]!),
+          );
+          return trial.conflictTrainIndexes.length === 0 &&
+            findComparisonCycleIndexes(reducedComparisonMatrix).length === 0
+            ? [{
+              DiaLine: candidate.DiaLine,
+              direction,
+              id: candidate.id,
+              trainNumber: candidate.number,
+              originalIndex: diagramTrains.indexOf(candidate),
+            }]
+            : [];
+        });
+      }
+      console.warn("[trainSort] 並び替えの矛盾を検出", {
+        diagramId,
+        direction,
+        fallbackType: sortedEligible.cycleFallback ? "comparison_cycle" : "insertion_position_conflict",
+        eligibleTrainCount: eligible.length,
+        conflictTrainCount: conflictTrains.length,
+        conflictTrains,
+        ...(sortedEligible.insertionFallback ? {
+          singleRemovalResolutionCandidates,
+          singleRemovalResolves: singleRemovalResolutionCandidates.length > 0,
+        } : {}),
+      });
+    }
 
     originalSlots.forEach((slot, index) => {
       const sortedTrain = sortedEligible.trains[index];

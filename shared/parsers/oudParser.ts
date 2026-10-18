@@ -326,7 +326,7 @@ function addTrainData(
  * @returns 解析結果のOudDataオブジェクト
  */
 export function parseOud(content: string, fileName: string): OudData {
-  const lines = content.split("\n").map((line: string) => line.trim());
+  const lines = content.replace(/^\uFEFF/, "").split("\n").map((line: string) => line.trim());
 
   // ここに一度データを定義する
   const stations: Station[] = [];
