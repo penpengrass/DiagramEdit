@@ -30,6 +30,17 @@
   width: auto;
 }
 
+.file-edit-sort-cycle-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+}
+
+.file-edit-sort-cycle-option input {
+  margin: 0;
+}
+
 .file-edit-sort-panel {
   margin-top: 16px;
 }

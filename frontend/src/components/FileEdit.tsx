@@ -18,6 +18,7 @@ interface Props {
 
 type Direction = "Kudari" | "Nobori";
 type StationOrderByScope = Record<string, number[]>;
+type SortStatus = "idle" | "processing" | "completed" | "failed";
 
 const getScopeKey = (diagramId: number, direction: Direction) => `${diagramId}:${direction}`;
 
@@ -26,6 +27,8 @@ const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, nobor
   const [error, setError] = useState("");
   const [sortMessage, setSortMessage] = useState("");
   const [sortError, setSortError] = useState("");
+  const [sortStatus, setSortStatus] = useState<SortStatus>("idle");
+  const [continueAfterCycle, setContinueAfterCycle] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [direction, setDirection] = useState<Direction>("Kudari");
   const [selectedStationId, setSelectedStationId] = useState("");
@@ -49,8 +52,7 @@ const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, nobor
   const selectedStations = selectedStationIds
     .map((stationId) => stations.find((station) => station.id === stationId))
     .filter((station): station is Station => station !== undefined);
-  const hasReferenceStationSettings = Object.values(stationOrderByScope)
-    .some((stationIds) => stationIds.length > 0);
+  const hasSelectedReferenceStationSettings = selectedStationIds.length > 0;
 
   const downloadOud2 = (content: string, fileName: string) => {
     const contentWithoutLeadingBom = content.replace(/^\uFEFF+/, "");
@@ -133,30 +135,51 @@ const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, nobor
     }
   };
 
-  const handleTrainSort = () => {
+  const handleTrainSort = async () => {
     if (!originalFile) return;
     setSortMessage("");
     setSortError("");
 
-    if (!hasReferenceStationSettings) {
+    if (!hasSelectedReferenceStationSettings) {
       setSortError("並び替えの前に、基準駅を1駅以上設定してください。");
+      setSortStatus("failed");
       return;
     }
 
+    setSortStatus("processing");
+    // 画面に処理中表示を描画する機会を作ってから、同期の並べ替え処理を始める。
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     try {
+      const selectedDirectionTrains = direction === "Kudari" ? kudariTrains : noboriTrains;
+      const selectedScopeTrains = selectedDirectionTrains.filter(
+        (train) => train.DiaLine === selectedDiagramId,
+      );
       const sorted = sortTrainsByReferenceStations(
         stations,
-        kudariTrains,
-        noboriTrains,
-        stationOrderByScope,
+        direction === "Kudari" ? selectedScopeTrains : [],
+        direction === "Nobori" ? selectedScopeTrains : [],
+        { [scopeKey]: selectedStationIds },
+        { continueAfterCycle },
       );
+      const sortedSelectedScopeTrains = direction === "Kudari"
+        ? sorted.kudariTrains
+        : sorted.noboriTrains;
+      let sortedScopeIndex = 0;
+      const mergedSelectedDirectionTrains = selectedDirectionTrains.map((train) => {
+        if (train.DiaLine !== selectedDiagramId) return train;
+        const sortedTrain = sortedSelectedScopeTrains[sortedScopeIndex];
+        sortedScopeIndex++;
+        return sortedTrain ?? train;
+      });
+      const sortedKudariTrains = direction === "Kudari" ? mergedSelectedDirectionTrains : kudariTrains;
+      const sortedNoboriTrains = direction === "Nobori" ? mergedSelectedDirectionTrains : noboriTrains;
       const patched = applyTrainOrderToOud2(
         originalFile.content,
         originalFile.fileName,
         kudariTrains,
         noboriTrains,
-        sorted.kudariTrains,
-        sorted.noboriTrains,
+        sortedKudariTrains,
+        sortedNoboriTrains,
       );
       const fileName = originalFile.fileName.replace(/\.oud2$/i, "_並び替え.oud2");
       downloadOud2(patched.content, fileName);
@@ -167,8 +190,10 @@ const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, nobor
         `循環による元順維持: ${sorted.cycleFallbackGroupCount}グループ、` +
         `挿入位置の矛盾による元順維持: ${sorted.insertionFallbackGroupCount}グループ。`,
       );
+      setSortStatus("completed");
     } catch (cause) {
       setSortError(cause instanceof Error ? cause.message : "並び替えファイルの作成に失敗しました。");
+      setSortStatus("failed");
     }
   };
 
@@ -265,11 +290,20 @@ const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, nobor
         <p>設定した基準駅と優先順位に従って列車を並べ、別ファイルとして保存します。</p>
         <button
           type="button"
-          disabled={!originalFile || !hasReferenceStationSettings}
+          disabled={!originalFile || !hasSelectedReferenceStationSettings || sortStatus === "processing"}
           onClick={handleTrainSort}
         >
           列車を並び替えてダウンロード
         </button>
+        <label className="file-edit-sort-cycle-option">
+          <input
+            type="checkbox"
+            checked={continueAfterCycle}
+            onChange={(event) => setContinueAfterCycle(event.target.checked)}
+          />
+          循環発生後も後続列車の並べ替えを続ける
+        </label>
+        {sortStatus === "processing" && <p role="status" aria-live="polite">並べ替え処理中です…</p>}
         {sortMessage && <p role="status">{sortMessage}</p>}
         {sortError && <p role="alert">{sortError}</p>}
       </section>

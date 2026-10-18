@@ -620,6 +620,7 @@ describe("bridge train comparisons", () => {
       [trainA, trainB, trainC, laterTrain],
       [],
       { "1:Kudari": [0, 1, 2] },
+      { continueAfterCycle: true },
     );
 
     expect(result.cycleFallbackGroupCount).toBe(1);

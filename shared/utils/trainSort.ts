@@ -397,6 +397,7 @@ const sortEligibleTrains = (
   stations: Station[],
   direction: TrainSortDirection,
   referenceStationIds: number[],
+  continueAfterCycle: boolean,
 ): {
   trains: TrainData[];
   cycleFallback: boolean;
@@ -408,6 +409,14 @@ const sortEligibleTrains = (
   }
   const comparisonMatrix = buildComparisonMatrix(trains, stations, direction, referenceStationIds);
   const cycleTrainIndexes = findComparisonCycleIndexes(comparisonMatrix);
+  if (cycleTrainIndexes.length > 0 && !continueAfterCycle) {
+    return {
+      trains: [...trains],
+      cycleFallback: true,
+      insertionFallback: false,
+      conflictTrainIndexes: cycleTrainIndexes,
+    };
+  }
   const attempt = tryInsertionSort(trains, comparisonMatrix);
   return {
     trains: attempt.trains,
@@ -423,6 +432,7 @@ const sortDirection = (
   stations: Station[],
   direction: TrainSortDirection,
   referenceStations: TrainSortReferenceStations,
+  continueAfterCycle: boolean,
 ): {
   trains: TrainData[];
   eligibleCount: number;
@@ -464,7 +474,13 @@ const sortDirection = (
     });
 
     eligibleCount += eligible.length;
-    const sortedEligible = sortEligibleTrains(eligible, stations, direction, referenceStationIds);
+    const sortedEligible = sortEligibleTrains(
+      eligible,
+      stations,
+      direction,
+      referenceStationIds,
+      continueAfterCycle,
+    );
     if (sortedEligible.cycleFallback) cycleFallbackGroupCount++;
     if (sortedEligible.insertionFallback) insertionFallbackGroupCount++;
     if (sortedEligible.cycleFallback || sortedEligible.insertionFallback) {
@@ -546,9 +562,11 @@ export function sortTrainsByReferenceStations(
   kudariTrains: TrainData[],
   noboriTrains: TrainData[],
   referenceStations: TrainSortReferenceStations,
+  options: { continueAfterCycle?: boolean } = {},
 ): TrainSortResult {
-  const kudari = sortDirection(kudariTrains, stations, "Kudari", referenceStations);
-  const nobori = sortDirection(noboriTrains, stations, "Nobori", referenceStations);
+  const continueAfterCycle = options.continueAfterCycle ?? false;
+  const kudari = sortDirection(kudariTrains, stations, "Kudari", referenceStations, continueAfterCycle);
+  const nobori = sortDirection(noboriTrains, stations, "Nobori", referenceStations, continueAfterCycle);
 
   return {
     kudariTrains: kudari.trains,
