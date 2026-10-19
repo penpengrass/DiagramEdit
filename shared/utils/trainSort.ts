@@ -331,6 +331,57 @@ const findComparisonCycleIndexes = (matrix: number[][]): number[] => {
   return cycleIndexes.sort((left, right) => left - right);
 };
 
+/** 比較グラフから、辺が連続する実際の循環経路を1つ返す。 */
+const findComparisonCycleWitness = (matrix: number[][]): number[] => {
+  const outgoing = matrix.map(() => [] as number[]);
+  for (let leftIndex = 0; leftIndex < matrix.length; leftIndex++) {
+    for (let rightIndex = leftIndex + 1; rightIndex < matrix.length; rightIndex++) {
+      const order = matrix[leftIndex]![rightIndex]!;
+      if (order === 0) continue;
+      const from = order < 0 ? leftIndex : rightIndex;
+      const to = order < 0 ? rightIndex : leftIndex;
+      outgoing[from]!.push(to);
+    }
+  }
+
+  const state = matrix.map(() => 0); // 0: 未訪問、1: 探索中、2: 探索完了
+  const path: number[] = [];
+  const pathPosition = matrix.map(() => -1);
+
+  for (let start = 0; start < matrix.length; start++) {
+    if (state[start] !== 0) continue;
+    state[start] = 1;
+    pathPosition[start] = path.length;
+    path.push(start);
+    const stack = [{ node: start, nextIndex: 0 }];
+
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]!;
+      const next = outgoing[frame.node]![frame.nextIndex];
+      if (next === undefined) {
+        state[frame.node] = 2;
+        pathPosition[frame.node] = -1;
+        path.pop();
+        stack.pop();
+        continue;
+      }
+      frame.nextIndex++;
+
+      if (state[next] === 1) {
+        return path.slice(pathPosition[next]);
+      }
+      if (state[next] === 2) continue;
+
+      state[next] = 1;
+      pathPosition[next] = path.length;
+      path.push(next);
+      stack.push({ node: next, nextIndex: 0 });
+    }
+  }
+
+  return [];
+};
+
 interface InsertionSortAttempt {
   trains: TrainData[];
   conflictTrainIndexes: number[];
@@ -410,11 +461,12 @@ const sortEligibleTrains = (
   const comparisonMatrix = buildComparisonMatrix(trains, stations, direction, referenceStationIds);
   const cycleTrainIndexes = findComparisonCycleIndexes(comparisonMatrix);
   if (cycleTrainIndexes.length > 0 && !continueAfterCycle) {
+    const cycleWitnessIndexes = findComparisonCycleWitness(comparisonMatrix);
     return {
       trains: [...trains],
       cycleFallback: true,
       insertionFallback: false,
-      conflictTrainIndexes: cycleTrainIndexes,
+      conflictTrainIndexes: cycleWitnessIndexes.length > 0 ? cycleWitnessIndexes : cycleTrainIndexes,
     };
   }
   const attempt = tryInsertionSort(trains, comparisonMatrix);
@@ -529,8 +581,12 @@ const sortDirection = (
         direction,
         fallbackType: sortedEligible.cycleFallback ? "comparison_cycle" : "insertion_position_conflict",
         eligibleTrainCount: eligible.length,
-        conflictTrainCount: conflictTrains.length,
+        conflictTrainCount: sortedEligible.conflictTrainIndexes.length,
+        loggedConflictTrainCount: conflictTrains.length,
         conflictTrains,
+        ...(sortedEligible.cycleFallback && !continueAfterCycle && conflictTrains.length > 0
+          ? { cyclePath: [...conflictTrains, conflictTrains[0]] }
+          : {}),
         ...(sortedEligible.insertionFallback ? {
           singleRemovalResolutionCandidates,
           singleRemovalResolves: singleRemovalResolutionCandidates.length > 0,

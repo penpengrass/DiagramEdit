@@ -489,6 +489,8 @@ export function parseOud(content: string, fileName: string): OudData {
   const rows = lines.slice(1).map((line: string) => line.split(","));
 
   console.log('Diagrams:', Diagrams);
+  console.log('[parseOud] 下り列車情報:', KudariData);
+  console.log('[parseOud] 上り列車情報:', NoboriData);
   return {
     headers,
     rows,
