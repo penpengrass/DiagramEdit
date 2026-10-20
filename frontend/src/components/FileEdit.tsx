@@ -14,6 +14,7 @@ interface Props {
   kudariTrains: TrainData[];
   noboriTrains: TrainData[];
   diagrams: Diagrams[];
+  kitenJikoku?: number;
 }
 
 type Direction = "Kudari" | "Nobori";
@@ -22,7 +23,14 @@ type SortStatus = "idle" | "processing" | "completed" | "failed";
 
 const getScopeKey = (diagramId: number, direction: Direction) => `${diagramId}:${direction}`;
 
-const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, noboriTrains, diagrams }) => {
+const FileEdit: React.FC<Props> = ({
+  originalFile,
+  stations,
+  kudariTrains,
+  noboriTrains,
+  diagrams,
+  kitenJikoku = 0,
+}) => {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [sortMessage, setSortMessage] = useState("");
@@ -159,7 +167,7 @@ const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, nobor
         direction === "Kudari" ? selectedScopeTrains : [],
         direction === "Nobori" ? selectedScopeTrains : [],
         { [scopeKey]: selectedStationIds },
-        { continueAfterCycle },
+        { continueAfterCycle, kitenJikoku },
       );
       const sortedSelectedScopeTrains = direction === "Kudari"
         ? sorted.kudariTrains
@@ -187,7 +195,7 @@ const FileEdit: React.FC<Props> = ({ originalFile, stations, kudariTrains, nobor
         `ダウンロードしました。並び替え対象: ${sorted.eligibleTrainCount}本、` +
         `固定した列車: ${sorted.fixedTrainCount}本、` +
         `移動した列車ブロック: ${patched.movedCount}/${patched.blockCount}本、` +
-        `循環による元順維持: ${sorted.cycleFallbackGroupCount}グループ、` +
+        `循環を優先駅順で調整: ${sorted.cycleFallbackGroupCount}グループ、` +
         `挿入位置の矛盾による元順維持: ${sorted.insertionFallbackGroupCount}グループ。`,
       );
       setSortStatus("completed");

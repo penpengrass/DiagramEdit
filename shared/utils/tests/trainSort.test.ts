@@ -431,6 +431,36 @@ describe("cycle fallback diagnostics", () => {
     expect(diagnostic?.conflictTrains?.map(({ id }) => id)).toEqual([101, 102, 103]);
     warn.mockRestore();
   });
+
+  it("considers all four trains and minimizes changes from the original order", () => {
+    const trainA = makeTrain(111, {
+      0: { stop: "0" },
+      1: { departure: makeTime(23, 35) },
+    });
+    const trainB = makeTrain(112, {
+      0: { stop: "0" },
+      1: { departure: makeTime(23, 47) },
+    });
+    const trainC = makeTrain(113, {
+      0: { departure: makeTime(23, 0) },
+      1: { departure: makeTime(23, 43) },
+    });
+    const trainD = makeTrain(114, {
+      0: { departure: makeTime(23, 5) },
+      1: { departure: makeTime(23, 24) },
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const result = sortTrainsByReferenceStations(
+      makeStations(),
+      [trainA, trainB, trainC, trainD],
+      [],
+      { "1:Kudari": [0, 1] },
+    );
+
+    expect(trainIds(result.kudariTrains)).toEqual([111, 113, 114, 112]);
+    warn.mockRestore();
+  });
 });
 describe("multiple reference stations [0, 10]", () => {
   const stations = makeStations(11);

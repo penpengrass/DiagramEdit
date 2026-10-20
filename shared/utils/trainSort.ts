@@ -1,5 +1,5 @@
 import type { Station, TrainData } from "../types/timetable";
-import { getDiagramStationIndex } from "./diagram";
+import { getDiagramMinutes, getDiagramStationIndex } from "./diagram";
 import { Time } from "./Time";
 
 export type TrainSortDirection = "Kudari" | "Nobori";
@@ -23,8 +23,8 @@ export type TrainPairComparison =
 const getScopeKey = (diagramId: number, direction: TrainSortDirection): string =>
   `${diagramId}:${direction}`;
 
-const toMinutes = (time: Time | undefined): number | undefined =>
-  time instanceof Time ? time.getHours() * 60 + time.getMinutes() : undefined;
+const toMinutes = (time: Time | undefined, kitenJikoku = 0): number | undefined =>
+  time instanceof Time ? getDiagramMinutes(time, kitenJikoku) : undefined;
 
 const compareMinutes = (left: number, right: number): number =>
   left < right ? -1 : left > right ? 1 : 0;
@@ -55,12 +55,13 @@ const getComparableArrival = (
   train: TrainData,
   timeIndex: number,
   terminals: { first: number; last: number },
+  kitenJikoku: number,
 ): number | undefined => {
   const entry = train.time[timeIndex];
-  const arrival = toMinutes(entry?.arrive);
+  const arrival = toMinutes(entry?.arrive, kitenJikoku);
   if (arrival !== undefined) return arrival;
   if (timeIndex === terminals.first || timeIndex === terminals.last) return undefined;
-  return toMinutes(entry?.departure);
+  return toMinutes(entry?.departure, kitenJikoku);
 };
 
 /**
@@ -74,6 +75,7 @@ export const compareTrainsAtReferenceStations = (
   stations: Station[],
   direction: TrainSortDirection,
   referenceStationIds: number[],
+  kitenJikoku = 0,
 ): TrainPairComparison => {
   const isNobori = direction === "Nobori";
   const leftTerminals = getTerminalTimeIndexes(left);
@@ -97,10 +99,10 @@ export const compareTrainsAtReferenceStations = (
     const rightPasses = rightStop === "2";
     let comparedAtThisStation = false;
 
-    const leftArrivalAtStation = toMinutes(leftEntry.arrive);
-    const rightArrivalAtStation = toMinutes(rightEntry.arrive);
-    const leftDepartureAtStation = toMinutes(leftEntry.departure);
-    const rightDepartureAtStation = toMinutes(rightEntry.departure);
+    const leftArrivalAtStation = toMinutes(leftEntry.arrive, kitenJikoku);
+    const rightArrivalAtStation = toMinutes(rightEntry.arrive, kitenJikoku);
+    const leftDepartureAtStation = toMinutes(leftEntry.departure, kitenJikoku);
+    const rightDepartureAtStation = toMinutes(rightEntry.departure, kitenJikoku);
     const leftStartsAtStation = timeIndex === leftTerminals.first && timeIndex !== leftTerminals.last;
     const leftEndsAtStation = timeIndex === leftTerminals.last && timeIndex !== leftTerminals.first;
     const rightStartsAtStation = timeIndex === rightTerminals.first && timeIndex !== rightTerminals.last;
@@ -133,8 +135,8 @@ export const compareTrainsAtReferenceStations = (
       }
     }
 
-    const leftArrival = getComparableArrival(left, timeIndex, leftTerminals);
-    const rightArrival = getComparableArrival(right, timeIndex, rightTerminals);
+    const leftArrival = getComparableArrival(left, timeIndex, leftTerminals, kitenJikoku);
+    const rightArrival = getComparableArrival(right, timeIndex, rightTerminals, kitenJikoku);
     if (leftArrival !== undefined && rightArrival !== undefined) {
       comparedAtThisStation = true;
       comparedAtLeastOneTime = true;
@@ -148,8 +150,8 @@ export const compareTrainsAtReferenceStations = (
       }
     }
 
-    const leftDeparture = toMinutes(leftEntry.departure);
-    const rightDeparture = toMinutes(rightEntry.departure);
+    const leftDeparture = toMinutes(leftEntry.departure, kitenJikoku);
+    const rightDeparture = toMinutes(rightEntry.departure, kitenJikoku);
     if (leftDeparture !== undefined && rightDeparture !== undefined) {
       comparedAtThisStation = true;
       comparedAtLeastOneTime = true;
@@ -182,6 +184,7 @@ const buildComparisonMatrix = (
   stations: Station[],
   direction: TrainSortDirection,
   referenceStationIds: number[],
+  kitenJikoku = 0,
 ): number[][] => {
   const matrix = trains.map(() => trains.map(() => 0));
   const directComparisons: TrainPairComparison[][] = trains.map(() => trains.map(() => ({ outcome: "incomparable" })));
@@ -193,6 +196,7 @@ const buildComparisonMatrix = (
         stations,
         direction,
         referenceStationIds,
+        kitenJikoku,
       );
       directComparisons[leftIndex]![rightIndex] = comparison;
       directComparisons[rightIndex]![leftIndex] = comparison.outcome === "before"
@@ -382,6 +386,100 @@ const findComparisonCycleWitness = (matrix: number[][]): number[] => {
   return [];
 };
 
+const MAX_CYCLE_SEARCH_TRAIN_COUNT = 4;
+
+const getPermutations = (indexes: number[]): number[][] => {
+  if (indexes.length < 2) return [indexes];
+  return indexes.flatMap((index, position) =>
+    getPermutations([...indexes.slice(0, position), ...indexes.slice(position + 1)])
+      .map((rest) => [index, ...rest]),
+  );
+};
+
+/** 循環経路上の列車を最大4列車ずつ、基準駅の優先順を使って並べ替える。 */
+const resolveCycleByStationPriority = (
+  trains: TrainData[],
+  cyclePath: number[],
+  stations: Station[],
+  direction: TrainSortDirection,
+  referenceStationIds: number[],
+  kitenJikoku: number,
+): TrainData[] => {
+  const result = [...trains];
+  const searchGroups = trains.length <= MAX_CYCLE_SEARCH_TRAIN_COUNT
+    ? [trains.map((_, index) => index)]
+    : Array.from(
+      { length: Math.ceil(cyclePath.length / MAX_CYCLE_SEARCH_TRAIN_COUNT) },
+      (_, groupIndex) => cyclePath.slice(
+        groupIndex * MAX_CYCLE_SEARCH_TRAIN_COUNT,
+        (groupIndex + 1) * MAX_CYCLE_SEARCH_TRAIN_COUNT,
+      ),
+    );
+
+  for (const group of searchGroups) {
+    if (group.length < 2) continue;
+
+    const stationViolationCounts = (order: number[]): number[] =>
+      referenceStationIds.map((stationId) => {
+        if (!stations[stationId]) return 0;
+        let violations = 0;
+        for (let leftPosition = 0; leftPosition < order.length; leftPosition++) {
+          for (let rightPosition = leftPosition + 1; rightPosition < order.length; rightPosition++) {
+            const comparison = compareTrainsAtReferenceStations(
+              trains[order[leftPosition]!]!,
+              trains[order[rightPosition]!]!,
+              stations,
+              direction,
+              [stationId],
+              kitenJikoku,
+            );
+            if (comparison.outcome === "after") violations++;
+          }
+        }
+        return violations;
+      });
+
+    const originalOrder = [...group].sort((left, right) => left - right);
+    const originalInversionCount = (order: number[]): number => {
+      let count = 0;
+      for (let left = 0; left < order.length; left++) {
+        for (let right = left + 1; right < order.length; right++) {
+          if (order[left]! > order[right]!) count++;
+        }
+      }
+      return count;
+    };
+    const compareScores = (left: number[], right: number[]): number => {
+      for (let index = 0; index < Math.max(left.length, right.length); index++) {
+        const difference = (left[index] ?? 0) - (right[index] ?? 0);
+        if (difference !== 0) return difference;
+      }
+      return 0;
+    };
+
+    let bestOrder = originalOrder;
+    let bestStationViolations = stationViolationCounts(bestOrder);
+    let bestOriginalInversions = originalInversionCount(bestOrder);
+    for (const candidate of getPermutations(group)) {
+      const violations = stationViolationCounts(candidate);
+      const scoreOrder = compareScores(violations, bestStationViolations);
+      const inversions = originalInversionCount(candidate);
+      if (scoreOrder < 0 || (scoreOrder === 0 && inversions < bestOriginalInversions)) {
+        bestOrder = candidate;
+        bestStationViolations = violations;
+        bestOriginalInversions = inversions;
+      }
+    }
+
+    group.forEach((slot, index) => {
+      const replacement = trains[bestOrder[index]!];
+      if (replacement) result[slot] = replacement;
+    });
+  }
+
+  return result;
+};
+
 interface InsertionSortAttempt {
   trains: TrainData[];
   conflictTrainIndexes: number[];
@@ -449,6 +547,7 @@ const sortEligibleTrains = (
   direction: TrainSortDirection,
   referenceStationIds: number[],
   continueAfterCycle: boolean,
+  kitenJikoku: number,
 ): {
   trains: TrainData[];
   cycleFallback: boolean;
@@ -458,15 +557,23 @@ const sortEligibleTrains = (
   if (trains.length < 2) {
     return { trains: [...trains], cycleFallback: false, insertionFallback: false, conflictTrainIndexes: [] };
   }
-  const comparisonMatrix = buildComparisonMatrix(trains, stations, direction, referenceStationIds);
+  const comparisonMatrix = buildComparisonMatrix(trains, stations, direction, referenceStationIds, kitenJikoku);
   const cycleTrainIndexes = findComparisonCycleIndexes(comparisonMatrix);
   if (cycleTrainIndexes.length > 0 && !continueAfterCycle) {
     const cycleWitnessIndexes = findComparisonCycleWitness(comparisonMatrix);
+    const cyclePath = cycleWitnessIndexes.length > 0 ? cycleWitnessIndexes : cycleTrainIndexes;
     return {
-      trains: [...trains],
+      trains: resolveCycleByStationPriority(
+        trains,
+        cyclePath,
+        stations,
+        direction,
+        referenceStationIds,
+        kitenJikoku,
+      ),
       cycleFallback: true,
       insertionFallback: false,
-      conflictTrainIndexes: cycleWitnessIndexes.length > 0 ? cycleWitnessIndexes : cycleTrainIndexes,
+      conflictTrainIndexes: cyclePath,
     };
   }
   const attempt = tryInsertionSort(trains, comparisonMatrix);
@@ -485,6 +592,7 @@ const sortDirection = (
   direction: TrainSortDirection,
   referenceStations: TrainSortReferenceStations,
   continueAfterCycle: boolean,
+  kitenJikoku: number,
 ): {
   trains: TrainData[];
   eligibleCount: number;
@@ -532,6 +640,7 @@ const sortDirection = (
       direction,
       referenceStationIds,
       continueAfterCycle,
+      kitenJikoku,
     );
     if (sortedEligible.cycleFallback) cycleFallbackGroupCount++;
     if (sortedEligible.insertionFallback) insertionFallbackGroupCount++;
@@ -555,7 +664,13 @@ const sortDirection = (
         originalIndex: number;
       }> = [];
       if (sortedEligible.insertionFallback) {
-        const comparisonMatrix = buildComparisonMatrix(eligible, stations, direction, referenceStationIds);
+        const comparisonMatrix = buildComparisonMatrix(
+          eligible,
+          stations,
+          direction,
+          referenceStationIds,
+          kitenJikoku,
+        );
         singleRemovalResolutionCandidates = eligible.flatMap((candidate, candidateIndex) => {
           const remainingIndexes = eligible
             .map((_, index) => index)
@@ -581,6 +696,10 @@ const sortDirection = (
         direction,
         fallbackType: sortedEligible.cycleFallback ? "comparison_cycle" : "insertion_position_conflict",
         eligibleTrainCount: eligible.length,
+        ...(sortedEligible.cycleFallback && !continueAfterCycle ? {
+          cycleResolutionPolicy: "reference_station_priority_then_original_order",
+          maxSimultaneousCycleSearchTrains: MAX_CYCLE_SEARCH_TRAIN_COUNT,
+        } : {}),
         conflictTrainCount: sortedEligible.conflictTrainIndexes.length,
         loggedConflictTrainCount: conflictTrains.length,
         conflictTrains,
@@ -618,11 +737,12 @@ export function sortTrainsByReferenceStations(
   kudariTrains: TrainData[],
   noboriTrains: TrainData[],
   referenceStations: TrainSortReferenceStations,
-  options: { continueAfterCycle?: boolean } = {},
+  options: { continueAfterCycle?: boolean; kitenJikoku?: number } = {},
 ): TrainSortResult {
   const continueAfterCycle = options.continueAfterCycle ?? false;
-  const kudari = sortDirection(kudariTrains, stations, "Kudari", referenceStations, continueAfterCycle);
-  const nobori = sortDirection(noboriTrains, stations, "Nobori", referenceStations, continueAfterCycle);
+  const kitenJikoku = options.kitenJikoku ?? 0;
+  const kudari = sortDirection(kudariTrains, stations, "Kudari", referenceStations, continueAfterCycle, kitenJikoku);
+  const nobori = sortDirection(noboriTrains, stations, "Nobori", referenceStations, continueAfterCycle, kitenJikoku);
 
   return {
     kudariTrains: kudari.trains,

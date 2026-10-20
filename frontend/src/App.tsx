@@ -99,6 +99,7 @@ const App: React.FC = () => {
                 kudariTrains={KudariDataA}
                 noboriTrains={NoboriDataA}
                 diagrams={Diagram}
+                kitenJikoku={DiaData?.KitenJikoku ?? 0}
               />
             )}
           </div >
