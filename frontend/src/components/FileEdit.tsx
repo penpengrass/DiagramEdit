@@ -214,8 +214,8 @@ const FileEdit: React.FC<Props> = ({
         <p>oud2ファイルを読み込んでください。</p>
       )}
       <section className="file-edit-sort-settings" aria-labelledby="sort-settings-title">
-        <h2 id="sort-settings-title">列車並び替えの基準駅</h2>
-        <p>ダイヤ・方向ごとに基準駅を登録し、優先順位を設定します。</p>
+        <h2 id="sort-settings-title">列車並び替えの基準駅設定</h2>
+        <p>ダイヤ・方向ごとに基準駅を登録し、並び替えにおける優先順位を設定します。</p>
         <button
           type="button"
           disabled={!originalFile || stations.length === 0 || diagrams.length === 0}
@@ -295,7 +295,7 @@ const FileEdit: React.FC<Props> = ({
       </section>
       <section className="file-edit-sort-download" aria-labelledby="sort-download-title">
         <h2 id="sort-download-title">列車の並び替え</h2>
-        <p>設定した基準駅と優先順位に従って列車を並べ、別ファイルとして保存します。</p>
+        <p>設定した基準駅と優先順位に従って列車を並べ、別oud2ファイルとしてダウンロードします。</p>
         <button
           type="button"
           disabled={!originalFile || !hasSelectedReferenceStationSettings || sortStatus === "processing"}
@@ -310,14 +310,19 @@ const FileEdit: React.FC<Props> = ({
             onChange={(event) => setContinueAfterCycle(event.target.checked)}
           />
           循環発生後も後続列車の並べ替えを続ける
+          (チェックマークを外した場合、循環が発生した時点で並べ替えを中止します)
         </label>
         {sortStatus === "processing" && <p role="status" aria-live="polite">並べ替え処理中です…</p>}
         {sortMessage && <p role="status">{sortMessage}</p>}
         {sortError && <p role="alert">{sortError}</p>}
       </section>
-      <button type="button" disabled={!originalFile} onClick={handleBatchEdit}>一括変更</button>
-      {message && <p role="status">{message}</p>}
-      {error && <p role="alert">{error}</p>}
+      <section className="file-edit-batch-download" aria-labelledby="batch-download-title">
+        <h2 id="batch-download-title">時刻の補完</h2>
+        <p>空白となっている時刻を補完を補完します。補完後は別oud2ファイルとしてダウンロードします。</p>
+        <button type="button" disabled={!originalFile} onClick={handleBatchEdit}>一括変更</button>
+        {message && <p role="status">{message}</p>}
+        {error && <p role="alert">{error}</p>}
+      </section>
     </section>
   );
 };

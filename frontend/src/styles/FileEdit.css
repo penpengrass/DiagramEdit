@@ -30,6 +30,24 @@
   width: auto;
 }
 
+.file-edit-batch-download {
+  max-width: 720px;
+  margin: 24px 0;
+  padding: 16px;
+  border: 1px solid #777;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.file-edit-batch-download h2 {
+  margin-top: 0;
+  font-size: 1.25rem;
+}
+
+.file-edit-batch-download button {
+  width: auto;
+}
+
 .file-edit-sort-cycle-option {
   display: inline-flex;
   align-items: center;
