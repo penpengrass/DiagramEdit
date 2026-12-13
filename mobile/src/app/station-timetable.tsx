@@ -6,7 +6,9 @@ import { StationTimetable } from '@/components/station-timetable';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useOudData } from '@/context/oud-data-context';
+import { getDiagramMinutes } from '@shared/utils/diagram';
 import { getStationTimetable } from '@shared/utils/stationTimetable';
+import { Time } from '@shared/utils/Time';
 
 type Direction = 'down' | 'up';
 
@@ -18,6 +20,7 @@ export default function StationTimetableScreen() {
   const [isStationMenuOpen, setIsStationMenuOpen] = useState(false);
 
   const stationCount = parsedData?.stations.length ?? 0;
+  const kitenJikoku = parsedData?.KitenJikoku ?? 0;
   const stationNumber = Math.min(Math.max(selectedStation, 1), Math.max(stationCount, 1));
   const station = parsedData?.stations[stationNumber - 1];
   const timetable = parsedData
@@ -32,14 +35,21 @@ export default function StationTimetableScreen() {
     })
     : [];
 
-  const trains = timetable.map((row, index) => ({
-    id: `${direction}-${row.trainNumber}-${row.hour}-${row.minutes}-${index}`,
-    trainNumber: row.trainNumber,
-    trainType: row.typeName,
-    direction: direction === 'down' ? '下り' as const : '上り' as const,
-    departure: `${row.hour}${String(row.minutes).padStart(2, '0')}`,
-    terminal: row.terminal,
-  }));
+  const trains = [...timetable]
+    .sort((left, right) => (
+      getDiagramMinutes(new Time(left.hour, left.minutes), kitenJikoku)
+      - getDiagramMinutes(new Time(right.hour, right.minutes), kitenJikoku)
+    ))
+    .map((row, index) => ({
+      id: `${direction}-${row.trainNumber}-${row.hour}-${row.minutes}-${index}`,
+      trainNumber: row.trainNumber,
+      trainType: row.typeName,
+      typeColor: parsedData?.TrainType[row.trainType]?.color,
+      direction: direction === 'down' ? '下り' as const : '上り' as const,
+      departure: `${row.hour}${String(row.minutes).padStart(2, '0')}`,
+      terminal: row.terminal,
+      track: row.track,
+    }));
 
   return (
     <ThemedView style={styles.container}>

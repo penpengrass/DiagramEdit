@@ -9,6 +9,7 @@ export interface StationTimetableRow {
   typeName: string;
   trainType: number;
   terminal: string;
+  track?: string;
 }
 
 export interface StationTimetableOptions {
@@ -77,8 +78,9 @@ export const getStationTimetable = ({
   direction,
 }: StationTimetableOptions): StationTimetableRow[] => {
   const stationNumber = Number(selectedStation);
+  const selectedStationIndex = stationNumber - 1;
   const stationIndex = direction === 'down'
-    ? stationNumber - 1
+    ? selectedStationIndex
     : stations.length - stationNumber;
   const diagramId = String(selectedDia);
   const directionValue = direction === 'down' ? 0 : 1;
@@ -101,6 +103,7 @@ export const getStationTimetable = ({
         typeName: types[train.type]?.name || types[train.type]?.ryakushou || '',
         trainType: train.type,
         terminal: getTerminalStation(train, stations, direction),
+        track: stations[selectedStationIndex]?.railnumber[time.railNumberID]?.ryakushou,
       }];
     })
     .sort((left, right) => left.hour - right.hour || left.minutes - right.minutes);

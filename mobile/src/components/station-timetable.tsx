@@ -4,11 +4,13 @@ import { Spacing } from '@/constants/theme';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { formatTime } from '@shared/utils/Time';
+import { toOudDisplayColor } from '@shared/utils/timetableDisplay';
 
 export type StationTimetableTrain = {
   id: string;
   trainNumber: string;
   trainType: string;
+  typeColor?: string;
   direction: '上り' | '下り' | 0 | 1;
   arrival?: string;
   departure?: string;
@@ -28,26 +30,31 @@ export function StationTimetable({
 }: StationTimetableProps) {
   return (
     <ThemedView style={styles.container}>
-      <ThemedText type="subtitle" style={styles.headerTitle}>
+      <ThemedText type="subtitle" style={[styles.headerTitle, styles.fixedText]}>
         {stationName}駅
       </ThemedText>
-      <ThemedText type="small" style={styles.headerSubtitle}>
+      <ThemedText type="small" style={[styles.headerSubtitle, styles.fixedText]}>
         発車時刻表
       </ThemedText>
 
       <ThemedView style={styles.tableHeader}>
-        <ThemedText type="smallBold" style={styles.columnTrain}>
-          列車
+        <ThemedText type="smallBold" style={[styles.columnTrain, styles.fixedText]}>
+          列車番号
         </ThemedText>
-        <ThemedText type="smallBold" style={styles.columnType}>
+        <ThemedText type="smallBold" style={[styles.columnType, styles.fixedText]}>
           種別
         </ThemedText>
-        <ThemedText type="smallBold" style={styles.columnTime}>
+        <ThemedText type="smallBold" style={[styles.columnTime, styles.fixedText]}>
           時刻
         </ThemedText>
-        <ThemedText type="smallBold" style={styles.columnDestination}>
-          行先
-        </ThemedText>
+        <ThemedView style={styles.columnDestination}>
+          <ThemedText type="smallBold" style={[styles.destinationHeaderLabel, styles.fixedText]}>
+            行先
+          </ThemedText>
+          <ThemedText type="smallBold" style={[styles.trackHeaderLabel, styles.fixedText]}>
+            番線
+          </ThemedText>
+        </ThemedView>
       </ThemedView>
 
       {trains && trains.length > 0 ? trains.map((train) => {
@@ -57,35 +64,40 @@ export function StationTimetable({
         return (
           <ThemedView key={train.id} style={styles.row}>
             <ThemedView style={styles.trainSummary}>
-              <ThemedText type="smallBold" style={styles.trainNumber}>
+              <ThemedText type="smallBold" style={[styles.trainNumber, styles.fixedText]}>
                 {train.trainNumber}
               </ThemedText>
             </ThemedView>
             <ThemedView style={styles.trainSummary}>
-              <ThemedText type="small" style={styles.trainType}>
+              <ThemedText
+                type="small"
+                style={[styles.trainType, styles.fixedText, { color: toOudDisplayColor(train.typeColor ?? '') || '#000000' }]}
+              >
                 {train.trainType}
               </ThemedText>
             </ThemedView>
             <ThemedView style={styles.timeSummary}>
-              <ThemedText type="small" style={styles.directionText}>
+              <ThemedText type="small" style={[styles.directionText, styles.fixedText]}>
                 {direction}
               </ThemedText>
-              <ThemedText type="smallBold" style={styles.timeValue}>
+              <ThemedText type="smallBold" style={[styles.timeValue, styles.fixedText]}>
                 {displayTime ? formatTime(displayTime) : '---'}
               </ThemedText>
             </ThemedView>
 
             <ThemedView style={styles.detailSummary}>
-              <ThemedText type="small" style={styles.terminalText}>
-                {train.terminal}
-              </ThemedText>
-              {train.track ? <ThemedText type="small" style={styles.trackText}>{train.track}番線</ThemedText> : null}
-              {train.note ? <ThemedText type="small" style={styles.noteText}>{train.note}</ThemedText> : null}
+              <ThemedView style={styles.destinationSummary}>
+                <ThemedText type="small" style={[styles.terminalText, styles.fixedText]}>
+                  {train.terminal}
+                </ThemedText>
+                {train.track ? <ThemedText type="small" style={[styles.trackText, styles.fixedText]}>{train.track}番線</ThemedText> : null}
+              </ThemedView>
+              {train.note ? <ThemedText type="small" style={[styles.noteText, styles.fixedText]}>{train.note}</ThemedText> : null}
             </ThemedView>
           </ThemedView>
         );
       }) : (
-        <ThemedText type="small" style={styles.emptyText}>
+        <ThemedText type="small" style={[styles.emptyText, styles.fixedText]}>
           表示できる列車がありません。
         </ThemedText>
       )}
@@ -96,6 +108,7 @@ export function StationTimetable({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
+    backgroundColor: '#ffffff',
     borderRadius: 20,
     padding: Spacing.three,
     gap: Spacing.two,
@@ -108,12 +121,17 @@ const styles = StyleSheet.create({
   headerTitle: {
     marginTop: Spacing.one,
   },
+  fixedText: {
+    color: '#000000',
+  },
   headerSubtitle: {
     opacity: 0.7,
   },
   tableHeader: {
+    backgroundColor: '#ffffff',
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.one,
     paddingHorizontal: Spacing.one,
     paddingVertical: Spacing.one,
     borderBottomWidth: 1,
@@ -126,15 +144,24 @@ const styles = StyleSheet.create({
     flex: 1.2,
   },
   columnTime: {
-    flex: 1.2,
-    fontSize: 15,
+    flex: 1.4,
   },
   columnDestination: {
-    flex: 1.4,
-    fontSize: 15,
+    backgroundColor: '#ffffff',
+    flex: 1.6,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Spacing.half,
+  },
+  destinationHeaderLabel: {
+    textAlign: 'right',
+  },
+  trackHeaderLabel: {
+    minWidth: 48,
     textAlign: 'right',
   },
   row: {
+    backgroundColor: '#ffffff',
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: Spacing.one,
@@ -144,6 +171,7 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
   },
   trainSummary: {
+    backgroundColor: '#ffffff',
     flex: 1.2,
     gap: Spacing.half,
   },
@@ -159,9 +187,10 @@ const styles = StyleSheet.create({
   },
   trainType: {
     opacity: 1,
-    fontSize: 20,
+    fontSize: 16,
   },
   timeSummary: {
+    backgroundColor: '#ffffff',
     flex: 1.4,
     flexDirection: 'row',
     gap: Spacing.one,
@@ -174,23 +203,33 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   timeValue: {
-    fontSize: 20,
+    fontSize: 16,
   },
   detailSummary: {
-    flex: 1.4,
+    backgroundColor: '#ffffff',
+    flex: 1.6,
     alignItems: 'flex-end',
     gap: 2,
   },
+  destinationSummary: {
+    backgroundColor: '#ffffff',
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.half,
+  },
   directionText: {
-    fontSize: 12,
+    display: 'none',
+    fontSize: 10,
   },
   terminalText: {
-    fontSize: 20,
+    fontSize: 16,
     textAlign: 'right',
   },
   trackText: {
-    fontSize: 12,
+    minWidth: 48,
+    fontSize: 16,
     opacity: 0.7,
+    textAlign: 'right',
   },
   noteText: {
     fontSize: 11,

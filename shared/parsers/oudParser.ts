@@ -371,7 +371,7 @@ export function parseOud(content: string, fileName: string): OudData {
           getDataFromFile(lines[td + 3] || '')
         );
         lines.splice(td, 4);
-        console.log(lines[td]);
+        //console.log(lines[td]);
       } else if (fileFormat === 2) {
         addStation(
           countStation,
@@ -475,9 +475,9 @@ export function parseOud(content: string, fileName: string): OudData {
   const headers = lines[0]?.split(",") || [];
   const rows = lines.slice(1).map((line: string) => line.split(","));
 
-  console.log('Diagrams:', Diagrams);
-  console.log('[parseOud] 下り列車情報:', KudariData);
-  console.log('[parseOud] 上り列車情報:', NoboriData);
+  //console.log('Diagrams:', Diagrams);
+  //console.log('[parseOud] 下り列車情報:', KudariData);
+  //console.log('[parseOud] 上り列車情報:', NoboriData);
   return {
     headers,
     rows,
@@ -559,7 +559,7 @@ export function convertTrainDataForDB(trainData: TrainData, totalStations: numbe
       // 上りの場合、基本は (総駅数 - 1 - index)
       const NoboriIndex = totalStations - 1 - index;
       if (NoboriIndex < 0) {
-        console.log(NoboriIndex)
+        //console.log(NoboriIndex)
         stationId = 0;
       } else {
         stationId = NoboriIndex;
@@ -608,7 +608,7 @@ export function convertTrainDataForDB(trainData: TrainData, totalStations: numbe
     terminalTime: timeToMinutes(o.terminalTime as any) || undefined,
     pointTime: timeToMinutes(o.pointTime as any) || undefined,
   }));
-  console.log(outerdep);
+  //console.log(outerdep);
   return {
     trainNumber: trainData.number,
     trainName: trainData.name || undefined,
