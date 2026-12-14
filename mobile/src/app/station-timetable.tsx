@@ -5,8 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StationTimetable } from '@/components/station-timetable';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useAppSettings } from '@/context/app-settings-context';
 import { useOudData } from '@/context/oud-data-context';
 import { getDiagramMinutes } from '@shared/utils/diagram';
+import { shouldDisplayStationTimetableTrack } from '@shared/utils/appSettings';
 import { getStationTimetable } from '@shared/utils/stationTimetable';
 import { Time } from '@shared/utils/Time';
 
@@ -14,6 +16,7 @@ type Direction = 'down' | 'up';
 
 export default function StationTimetableScreen() {
   const { parsedData } = useOudData();
+  const { settings } = useAppSettings();
   const [selectedStation, setSelectedStation] = useState(1);
   const [selectedDia, setSelectedDia] = useState(1);
   const [direction, setDirection] = useState<Direction>('down');
@@ -108,6 +111,7 @@ export default function StationTimetableScreen() {
           <StationTimetable
             stationName={station?.name ?? '駅時刻表'}
             trains={trains}
+            showTrack={shouldDisplayStationTimetableTrack(settings)}
           />
         </ScrollView>
       </SafeAreaView>

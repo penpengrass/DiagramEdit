@@ -22,11 +22,13 @@ export type StationTimetableTrain = {
 type StationTimetableProps = {
   stationName?: string;
   trains?: StationTimetableTrain[];
+  showTrack?: boolean;
 };
 
 export function StationTimetable({
   stationName = '新大阪',
   trains = [],
+  showTrack = true,
 }: StationTimetableProps) {
   return (
     <ThemedView style={styles.container}>
@@ -51,9 +53,11 @@ export function StationTimetable({
           <ThemedText type="smallBold" style={[styles.destinationHeaderLabel, styles.fixedText]}>
             行先
           </ThemedText>
-          <ThemedText type="smallBold" style={[styles.trackHeaderLabel, styles.fixedText]}>
-            番線
-          </ThemedText>
+          {showTrack ? (
+            <ThemedText type="smallBold" style={[styles.trackHeaderLabel, styles.fixedText]}>
+              番線
+            </ThemedText>
+          ) : null}
         </ThemedView>
       </ThemedView>
 
@@ -90,7 +94,11 @@ export function StationTimetable({
                 <ThemedText type="small" style={[styles.terminalText, styles.fixedText]}>
                   {train.terminal}
                 </ThemedText>
-                {train.track ? <ThemedText type="small" style={[styles.trackText, styles.fixedText]}>{train.track}番線</ThemedText> : null}
+                {showTrack && train.track ? (
+                  <ThemedText type="small" style={[styles.trackText, styles.fixedText]}>
+                    {train.track}番線
+                  </ThemedText>
+                ) : null}
               </ThemedView>
               {train.note ? <ThemedText type="small" style={[styles.noteText, styles.fixedText]}>{train.note}</ThemedText> : null}
             </ThemedView>
