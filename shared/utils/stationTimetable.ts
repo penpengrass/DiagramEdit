@@ -2,6 +2,10 @@ import type { Station, TrainData, TrainType } from '../types/timetable';
 
 export type StationTimetableDirection = 'down' | 'up';
 
+export const TERMINAL_TRAIN_DESTINATION_PLACEHOLDER = '{destination}';
+export const TERMINAL_TRAIN_DESTINATION_TEMPLATE =
+  `${TERMINAL_TRAIN_DESTINATION_PLACEHOLDER}(当駅止め)`;
+
 export interface StationTimetableRow {
   hour: number;
   minutes: number;
@@ -10,6 +14,19 @@ export interface StationTimetableRow {
   trainType: number;
   terminal: string;
   track?: string;
+  isTerminal: boolean;
+}
+
+export function formatStationTimetableDestination(
+  destination: string,
+  isTerminal: boolean,
+): string {
+  return isTerminal && destination
+    ? TERMINAL_TRAIN_DESTINATION_TEMPLATE.replace(
+      TERMINAL_TRAIN_DESTINATION_PLACEHOLDER,
+      destination,
+    )
+    : destination;
 }
 
 export interface StationTimetableOptions {
@@ -68,6 +85,26 @@ const getTerminalStation = (
   return '';
 };
 
+const isTerminalAtStation = (
+  train: TrainData,
+  stationIndex: number,
+): boolean => {
+  const hasOuterConnectionAtStation = [...(train.outerdep ?? []), ...(train.outerarrive ?? [])]
+    .some((outerTime) => outerTime.pointStationID === stationIndex);
+  if (hasOuterConnectionAtStation) {
+    return false;
+  }
+
+  for (let index = train.time.length - 1; index >= 0; index -= 1) {
+    const time = train.time[index];
+    if (time && (isRealTime(time.arrive) || isRealTime(time.departure))) {
+      return index === stationIndex;
+    }
+  }
+
+  return false;
+};
+
 export const getStationTimetable = ({
   kudariTrainData,
   noboriTrainData,
@@ -96,14 +133,20 @@ export const getStationTimetable = ({
       const hour = getHour(value);
       if (hour == null) return [];
 
+      const isTerminal = isTerminalAtStation(train, stationIndex);
+      const terminal = isTerminal
+        ? stations[selectedStationIndex]?.name ?? getTerminalStation(train, stations, direction)
+        : getTerminalStation(train, stations, direction);
+
       return [{
         hour,
         minutes: getMinutes(value),
         trainNumber: String(train.number),
         typeName: types[train.type]?.name || types[train.type]?.ryakushou || '',
         trainType: train.type,
-        terminal: getTerminalStation(train, stations, direction),
+        terminal,
         track: stations[selectedStationIndex]?.railnumber[time.railNumberID]?.ryakushou,
+        isTerminal,
       }];
     })
     .sort((left, right) => left.hour - right.hour || left.minutes - right.minutes);

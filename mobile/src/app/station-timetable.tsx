@@ -7,9 +7,15 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAppSettings } from '@/context/app-settings-context';
 import { useOudData } from '@/context/oud-data-context';
+import {
+  filterTerminalStationTimetableTrains,
+  shouldDisplayStationTimetableTrack,
+} from '@shared/utils/appSettings';
 import { getDiagramMinutes } from '@shared/utils/diagram';
-import { shouldDisplayStationTimetableTrack } from '@shared/utils/appSettings';
-import { getStationTimetable } from '@shared/utils/stationTimetable';
+import {
+  formatStationTimetableDestination,
+  getStationTimetable,
+} from '@shared/utils/stationTimetable';
 import { Time } from '@shared/utils/Time';
 
 type Direction = 'down' | 'up';
@@ -27,7 +33,7 @@ export default function StationTimetableScreen() {
   const stationNumber = Math.min(Math.max(selectedStation, 1), Math.max(stationCount, 1));
   const station = parsedData?.stations[stationNumber - 1];
   const timetable = parsedData
-    ? getStationTimetable({
+    ? filterTerminalStationTimetableTrains(getStationTimetable({
       kudariTrainData: parsedData.KudariData,
       noboriTrainData: parsedData.NoboriData,
       types: parsedData.TrainType,
@@ -35,7 +41,7 @@ export default function StationTimetableScreen() {
       selectedStation: stationNumber,
       selectedDia,
       direction,
-    })
+    }), settings.showTerminalTrainsInStationTimetable)
     : [];
 
   const trains = [...timetable]
@@ -50,7 +56,7 @@ export default function StationTimetableScreen() {
       typeColor: parsedData?.TrainType[row.trainType]?.color,
       direction: direction === 'down' ? '下り' as const : '上り' as const,
       departure: `${row.hour}${String(row.minutes).padStart(2, '0')}`,
-      terminal: row.terminal,
+      terminal: formatStationTimetableDestination(row.terminal, row.isTerminal),
       track: row.track,
     }));
 

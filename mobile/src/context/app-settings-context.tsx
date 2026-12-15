@@ -16,6 +16,7 @@ type AppSettingsContextValue = {
   isLoading: boolean;
   error: string | null;
   setShowTrackInStationTimetable: (show: boolean) => Promise<void>;
+  setShowTerminalTrainsInStationTimetable: (show: boolean) => Promise<void>;
 };
 
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
@@ -83,12 +84,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setShowTrackInStationTimetable = async (show: boolean) => {
-    const nextSettings = {
-      ...settings,
-      showTrackInStationTimetable: show,
-    };
-
+  const updateSettings = async (nextSettings: AppSettings) => {
     try {
       await saveSettings(nextSettings);
       setSettings(nextSettings);
@@ -99,9 +95,33 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const setShowTrackInStationTimetable = async (show: boolean) => {
+    const nextSettings = {
+      ...settings,
+      showTrackInStationTimetable: show,
+    };
+
+    await updateSettings(nextSettings);
+  };
+
+  const setShowTerminalTrainsInStationTimetable = async (show: boolean) => {
+    const nextSettings = {
+      ...settings,
+      showTerminalTrainsInStationTimetable: show,
+    };
+
+    await updateSettings(nextSettings);
+  };
+
   return (
     <AppSettingsContext.Provider
-      value={{ settings, isLoading, error, setShowTrackInStationTimetable }}
+      value={{
+        settings,
+        isLoading,
+        error,
+        setShowTrackInStationTimetable,
+        setShowTerminalTrainsInStationTimetable,
+      }}
     >
       {children}
     </AppSettingsContext.Provider>
