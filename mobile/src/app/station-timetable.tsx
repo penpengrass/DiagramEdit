@@ -8,12 +8,15 @@ import { ThemedView } from '@/components/themed-view';
 import { useAppSettings } from '@/context/app-settings-context';
 import { useOudData } from '@/context/oud-data-context';
 import {
+  filterPassingStationTimetableTrains,
   filterTerminalStationTimetableTrains,
   shouldDisplayStationTimetableTrack,
 } from '@shared/utils/appSettings';
 import { getDiagramMinutes } from '@shared/utils/diagram';
 import {
   formatStationTimetableDestination,
+  formatStationTimetableTime,
+  formatStationTimetableTypeName,
   getStationTimetable,
 } from '@shared/utils/stationTimetable';
 import { Time } from '@shared/utils/Time';
@@ -32,8 +35,8 @@ export default function StationTimetableScreen() {
   const kitenJikoku = parsedData?.KitenJikoku ?? 0;
   const stationNumber = Math.min(Math.max(selectedStation, 1), Math.max(stationCount, 1));
   const station = parsedData?.stations[stationNumber - 1];
-  const timetable = parsedData
-    ? filterTerminalStationTimetableTrains(getStationTimetable({
+  const stationTimetable = parsedData
+    ? getStationTimetable({
       kudariTrainData: parsedData.KudariData,
       noboriTrainData: parsedData.NoboriData,
       types: parsedData.TrainType,
@@ -41,8 +44,15 @@ export default function StationTimetableScreen() {
       selectedStation: stationNumber,
       selectedDia,
       direction,
-    }), settings.showTerminalTrainsInStationTimetable)
+    })
     : [];
+  const timetable = filterPassingStationTimetableTrains(
+    filterTerminalStationTimetableTrains(
+      stationTimetable,
+      settings.showTerminalTrainsInStationTimetable,
+    ),
+    settings.showPassingTrainsInStationTimetable,
+  );
 
   const trains = [...timetable]
     .sort((left, right) => (
@@ -52,12 +62,13 @@ export default function StationTimetableScreen() {
     .map((row, index) => ({
       id: `${direction}-${row.trainNumber}-${row.hour}-${row.minutes}-${index}`,
       trainNumber: row.trainNumber,
-      trainType: row.typeName,
+      trainType: formatStationTimetableTypeName(row.typeName, row.isPass),
       typeColor: parsedData?.TrainType[row.trainType]?.color,
       direction: direction === 'down' ? '下り' as const : '上り' as const,
-      departure: `${row.hour}${String(row.minutes).padStart(2, '0')}`,
+      departure: formatStationTimetableTime(row.hour, row.minutes),
       terminal: formatStationTimetableDestination(row.terminal, row.isTerminal),
       track: row.track,
+      isEstimatedTime: row.isEstimatedTime,
     }));
 
   return (

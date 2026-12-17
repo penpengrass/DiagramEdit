@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AppSettings } from '../../types/appSettings';
 import {
+  filterPassingStationTimetableTrains,
   filterTerminalStationTimetableTrains,
   parseAppSettings,
   shouldDisplayStationTimetableTrack,
@@ -12,6 +13,7 @@ describe('appSettings', () => {
     expect(parseAppSettings({ showTrackInStationTimetable: false })).toEqual({
       showTrackInStationTimetable: false,
       showTerminalTrainsInStationTimetable: true,
+      showPassingTrainsInStationTimetable: true,
     });
   });
 
@@ -22,6 +24,19 @@ describe('appSettings', () => {
     })).toEqual({
       showTrackInStationTimetable: true,
       showTerminalTrainsInStationTimetable: false,
+      showPassingTrainsInStationTimetable: true,
+    });
+  });
+
+  it('restores the passing train visibility setting', () => {
+    expect(parseAppSettings({
+      showTrackInStationTimetable: true,
+      showTerminalTrainsInStationTimetable: true,
+      showPassingTrainsInStationTimetable: false,
+    })).toEqual({
+      showTrackInStationTimetable: true,
+      showTerminalTrainsInStationTimetable: true,
+      showPassingTrainsInStationTimetable: false,
     });
   });
 
@@ -30,11 +45,17 @@ describe('appSettings', () => {
   });
 
   it('uses the setting to determine whether tracks should be displayed', () => {
-    const settings: AppSettings = { showTrackInStationTimetable: false };
+    const settings: AppSettings = {
+      showTrackInStationTimetable: false,
+      showTerminalTrainsInStationTimetable: true,
+      showPassingTrainsInStationTimetable: true,
+    };
 
     expect(shouldDisplayStationTimetableTrack(settings)).toBe(false);
     expect(shouldDisplayStationTimetableTrack({
       showTrackInStationTimetable: true,
+      showTerminalTrainsInStationTimetable: true,
+      showPassingTrainsInStationTimetable: true,
     })).toBe(true);
   });
 
@@ -48,5 +69,17 @@ describe('appSettings', () => {
       { trainNumber: '2', isTerminal: false },
     ]);
     expect(filterTerminalStationTimetableTrains(trains, true)).toEqual(trains);
+  });
+
+  it('filters passing trains only when the setting is disabled', () => {
+    const trains = [
+      { trainNumber: '1', isPass: true },
+      { trainNumber: '2', isPass: false },
+    ];
+
+    expect(filterPassingStationTimetableTrains(trains, false)).toEqual([
+      { trainNumber: '2', isPass: false },
+    ]);
+    expect(filterPassingStationTimetableTrains(trains, true)).toEqual(trains);
   });
 });

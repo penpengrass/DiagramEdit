@@ -17,6 +17,7 @@ export type StationTimetableTrain = {
   terminal: string;
   track?: string;
   note?: string;
+  isEstimatedTime?: boolean;
 };
 
 type StationTimetableProps = {
@@ -64,6 +65,8 @@ export function StationTimetable({
       {trains && trains.length > 0 ? trains.map((train) => {
         const direction = train.direction === 0 ? '下り' : train.direction === 1 ? '上り' : train.direction;
         const displayTime = train.departure || train.arrival;
+        const formattedTime = formatTime(displayTime);
+        const displayTimeText = train.isEstimatedTime ? `(${formattedTime})` : formattedTime;
 
         return (
           <ThemedView key={train.id} style={styles.row}>
@@ -85,7 +88,7 @@ export function StationTimetable({
                 {direction}
               </ThemedText>
               <ThemedText type="smallBold" style={[styles.timeValue, styles.fixedText]}>
-                {displayTime ? formatTime(displayTime) : '---'}
+                {displayTime ? displayTimeText : '---'}
               </ThemedText>
             </ThemedView>
 

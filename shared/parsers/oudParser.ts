@@ -189,7 +189,9 @@ function timeToEnter(time: string, fileFormat: number): any[] {
     if (!Ltime[s] || Ltime[s].length === 0) {
       Ltime[s] = { stop: 0 };
     } else if (Ltime[s].length === 1) {
-      Ltime[s] = { stop: Ltime[s] };
+      Ltime[s] = fileFormat === 2
+        ? { stop: Ltime[s], railNumberID: RailNumber }
+        : { stop: Ltime[s] };
     } else if (Ltime[s].endsWith('/')) {
       // 終着駅に発車時刻を入れない
       matches = Ltime[s].match(pattern2);

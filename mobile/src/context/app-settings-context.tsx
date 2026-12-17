@@ -17,6 +17,7 @@ type AppSettingsContextValue = {
   error: string | null;
   setShowTrackInStationTimetable: (show: boolean) => Promise<void>;
   setShowTerminalTrainsInStationTimetable: (show: boolean) => Promise<void>;
+  setShowPassingTrainsInStationTimetable: (show: boolean) => Promise<void>;
 };
 
 const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
@@ -113,6 +114,15 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     await updateSettings(nextSettings);
   };
 
+  const setShowPassingTrainsInStationTimetable = async (show: boolean) => {
+    const nextSettings = {
+      ...settings,
+      showPassingTrainsInStationTimetable: show,
+    };
+
+    await updateSettings(nextSettings);
+  };
+
   return (
     <AppSettingsContext.Provider
       value={{
@@ -121,6 +131,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         error,
         setShowTrackInStationTimetable,
         setShowTerminalTrainsInStationTimetable,
+        setShowPassingTrainsInStationTimetable,
       }}
     >
       {children}

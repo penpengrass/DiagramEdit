@@ -12,6 +12,7 @@ export default function SettingsScreen() {
     error,
     setShowTrackInStationTimetable,
     setShowTerminalTrainsInStationTimetable,
+    setShowPassingTrainsInStationTimetable,
   } = useAppSettings();
 
   return (
@@ -39,6 +40,17 @@ export default function SettingsScreen() {
               accessibilityLabel="駅時刻表で当駅止めの列車を表示"
               value={settings.showTerminalTrainsInStationTimetable}
               onValueChange={(show) => void setShowTerminalTrainsInStationTimetable(show)}
+              disabled={isLoading}
+            />
+          </ThemedView>
+          <ThemedView style={styles.setting}>
+            <ThemedView style={styles.settingDescription}>
+              <ThemedText type="smallBold">駅時刻表で通過列車を表示</ThemedText>
+            </ThemedView>
+            <Switch
+              accessibilityLabel="駅時刻表で通過列車を表示"
+              value={settings.showPassingTrainsInStationTimetable}
+              onValueChange={(show) => void setShowPassingTrainsInStationTimetable(show)}
               disabled={isLoading}
             />
           </ThemedView>
